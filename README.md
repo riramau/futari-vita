@@ -4,7 +4,7 @@
 
 An unofficial PlayStation Vita port of iOS **Mushihimesama Futari** (Bug Princess 2, CAVE, version 1.0.4).
 
-The port runs the original iOS game code on the Vita through a custom loader that recreates the parts of iOS the game needs. You can play in landscape (YOKO) with physical buttons and side wallpapers, or in portrait (TATE) with the touch screen, just like on the iPhone. It adds a XBox 360-style options menu with FRAME DELAY, separate highscores for every difficulty, mode, character and shot type, and an optional Unlock All.
+The port runs the original iOS game code on the Vita through a custom loader that recreates the parts of iOS the game needs. You can play in landscape (YOKO) with physical buttons and side wallpapers, or in portrait (TATE) with the touch screen, just like on the iPhone. Its options menu shares the visual style of Mushihimesama Vita and includes FRAME DELAY, separate highscores for every difficulty, mode, character and shot type, and an optional Unlock All.
 
 > This project contains **no game files**. You need your own copy of the iOS game.
 
@@ -142,6 +142,17 @@ ux0:data/futari/
 ```
 
 If something goes wrong, the error is shown on screen and saved in `ux0:data/futari/log.txt`.
+
+## Building from source
+
+Install VitaSDK and the vitaGL/kubridge dependencies, then run:
+
+```sh
+cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE="$VITASDK/share/vita.toolchain.cmake"
+cmake --build build --parallel
+```
+
+The VPK is generated at `build/MushihimesamaFutari.vpk`. The build does not require the iOS game files.
 
 ## Custom bezels (optional)
 
