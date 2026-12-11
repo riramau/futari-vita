@@ -18,7 +18,7 @@
 
 // Panel size: the Options menu is 440 x 400; the Highscores screen 900 x 516 (gl.c scales it down in TATE).
 #define MENU_W 440
-#define MENU_H 400
+#define MENU_H 428
 #define HS_W 900
 #define HS_H 516
 static int g_pw = MENU_W, g_ph = MENU_H;
@@ -32,6 +32,7 @@ int ov_unlock_all(void) { return g_unlock; }
 enum { A_SHOT, A_BOMB, A_RAPID, A_AUTO, A_CHANGE, NACT };
 static const uint32_t g_def_btn[NACT] = {SCE_CTRL_CROSS, SCE_CTRL_CIRCLE, SCE_CTRL_SQUARE, SCE_CTRL_TRIANGLE, SCE_CTRL_RTRIGGER};
 static uint32_t g_btn[NACT];
+static int g_hide_touch_icons;
 // FRAME DELAY, named like the Xbox 360 version's option (applied at the next start, gl.c):
 //   0 = 1V (Fast): 2 display buffers, the answer to the controls is shown 1 frame later;
 //   1 = 2V (PCB): 3 buffers, at most 1 finished frame waiting for the display (2 frames, like the arcade board);
@@ -53,13 +54,14 @@ static const struct { const char *name; uint32_t b; } g_names[] = {
   {"L", SCE_CTRL_LTRIGGER}, {"R", SCE_CTRL_RTRIGGER}, {"NONE", 0}};
 static const char *g_keys[NACT] = {"shot", "bomb", "rapid_shot", "auto_shot", "shot_change"};
 static const char *bname(uint32_t b) { for (unsigned i = 0; i < sizeof g_names / sizeof g_names[0]; i++) if (g_names[i].b == b) return g_names[i].name; return "NONE"; }
-static void defaults(void) { memcpy(g_btn, g_def_btn, sizeof g_btn); g_fast = 2; }
+static void defaults(void) { memcpy(g_btn, g_def_btn, sizeof g_btn); g_fast = 2; g_hide_touch_icons = 0; }
 static void cfg_save(void) {
   SceUID fd = sceIoOpen(CFG, SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0777); if (fd < 0) return;
-  char o[256]; int n = 0;
+  char o[320]; int n = 0;
   for (int a = 0; a < NACT; a++) n += snprintf(o + n, sizeof o - n, "%s=%s\n", g_keys[a], bname(g_btn[a]));
   n += snprintf(o + n, sizeof o - n, "frame_delay=%s\n", g_fd_name[g_fast]);
-  n += snprintf(o + n, sizeof o - n, "unlock_all=%s\n", g_unlock ? "on" : "off");
+  n += snprintf(o + n, sizeof o - n, "unlock_all=%s\nhide_touch_icons=%s\n", g_unlock ? "on" : "off",
+                g_hide_touch_icons ? "on" : "off");
   sceIoWrite(fd, o, n); sceIoClose(fd);
 }
 void ov_init(void) {
@@ -75,6 +77,7 @@ void ov_init(void) {
           if (!strcmp(v, "fast") || !strcmp(v, "1v")) g_fast = 0; else if (!strcmp(v, "2v")) g_fast = 1;
           else if (!strcmp(v, "normal") || !strcmp(v, "3v")) g_fast = 2; }
         if (!strcmp(k, "unlock_all")) g_unlock = !strcmp(v, "on");
+        if (!strcmp(k, "hide_touch_icons")) g_hide_touch_icons = !strcmp(v, "on");
         for (int a = 0; a < NACT; a++) if (!strcmp(k, g_keys[a]))
           for (unsigned i = 0; i < sizeof g_names / sizeof g_names[0]; i++) if (!strcmp(v, g_names[i].name)) g_btn[a] = g_names[i].b;
       }
@@ -89,7 +92,7 @@ void ov_init(void) {
 
 // ---- state ----
 static int g_open, g_sel, g_wait, g_dirty = 1, g_changed;
-enum { R_SHOT, R_BOMB, R_RAPID, R_AUTO, R_CHANGE, R_DELAY, R_UNLOCK, R_HISCORE, R_DEF, R_BACK, NROW };
+enum { R_SHOT, R_BOMB, R_RAPID, R_AUTO, R_CHANGE, R_DELAY, R_UNLOCK, R_HISCORE, R_HIDE_TOUCH_ICONS, R_DEF, R_BACK, NROW };
 // Highscores screen: g_hs 0 closed, 1 table, 2 reset question; page = difficulty g_hd (0-3) and mode g_hm (0-2)
 static int g_hs, g_hd, g_hm, g_hq;
 static void hs_open(void) {
@@ -98,6 +101,7 @@ static void hs_open(void) {
 }
 static void hs_close(void) { g_hs = 0; PW = MENU_W; PH = MENU_H; g_dirty = 1; dslog("highscores: closed"); }
 int ov_is_open(void) { return g_open; }
+int ov_hide_touch_icons(void) { return g_hide_touch_icons; }
 void ov_open(void) { if (!g_open) { g_open = 1; g_sel = 0; g_wait = 0; g_dirty = 1; g_changed = 0; dslog("options menu: open"); } }
 static void ov_close(void) { if (g_hs) hs_close(); g_open = 0; g_wait = 0; if (g_changed) cfg_save(); dslog("options menu: closed%s%s%s", g_changed ? " (saved)" : "", (g_fast_applied >= 0 && g_fast != g_fast_applied) ? " - frame delay changes after restarting the game" : "", g_unlock != g_unlock_start ? " - unlock all changes after restarting the game" : ""); }
 static void assign(int a, uint32_t b) {
@@ -108,6 +112,7 @@ static void activate(int row) {
   if (row <= R_CHANGE) { g_wait = 1; }
   else if (row == R_DELAY) { g_fast = (g_fast + 1) % 3; g_changed = 1; }
   else if (row == R_UNLOCK) { g_unlock = !g_unlock; g_changed = 1; dslog("unlock all: %s", g_unlock ? "ON - every mode and stage open, 10 credits (save.dat is not changed)" : "OFF - the real progress of save.dat"); }
+  else if (row == R_HIDE_TOUCH_ICONS) { g_hide_touch_icons = !g_hide_touch_icons; g_changed = 1; dslog("hide touch icons: %s", g_hide_touch_icons ? "ON" : "OFF"); }
   else if (row == R_HISCORE) { hs_open(); return; }
   else if (row == R_DEF) { defaults(); g_changed = 1; }
   else if (row == R_BACK) ov_close();
@@ -152,7 +157,7 @@ int ov_buttons(uint32_t held, uint32_t pressed) {
 // Touch on the panel (panel coordinates): a row is selected and used, as with x.
 #define ROW_Y0 62
 #define ROW_H 28
-static int row_y(int r) { return r <= R_HISCORE ? ROW_Y0 + r * ROW_H : ROW_Y0 + (R_HISCORE + 1) * ROW_H + 18 + (r - R_DEF) * ROW_H; }
+static int row_y(int r) { return r <= R_HIDE_TOUCH_ICONS ? ROW_Y0 + r * ROW_H : ROW_Y0 + (R_HIDE_TOUCH_ICONS + 1) * ROW_H + 18 + (r - R_DEF) * ROW_H; }
 void ov_touch(float px, float py) {
   if (!g_open || g_hs || px < 0 || py < 0 || px >= PW || py >= PH) return;
   for (int r = 0; r < NROW; r++) if (py >= row_y(r) - 4 && py < row_y(r) + ROW_H - 4) {
@@ -235,7 +240,7 @@ static void render_menu(void) {
   uint32_t W = 0xEDEDEDFF, Y = 0xFFE628FF, G = 0x9A9A9AFF;
   text("Options", 26, 20, 17, W, 1);
   static const char *lab[NROW] = {"SHOT", "BOMB", "R. SHOT", "AUTO SHOT ON/OFF", "SHOT CHANGE", "FRAME DELAY", "UNLOCK ALL", "HIGHSCORES",
-                                  "Default Setting", "EXIT"};
+                                  "HIDE TOUCH ICONS", "Default Setting", "EXIT"};
   for (int r = 0; r < NROW; r++) {
     int y = row_y(r);
     text(lab[r], 26, y, 17, r == g_sel ? Y : W, 1);
@@ -249,10 +254,14 @@ static void render_menu(void) {
     } else if (r == R_UNLOCK) {
       const char *v = g_unlock ? "ON" : "OFF";
       text(v, PW - 36 - text_w(v, 17, 1), y, 17, r == g_sel ? Y : W, 1);
+    } else if (r == R_HIDE_TOUCH_ICONS) {
+      const char *v = g_hide_touch_icons ? "ON" : "OFF";
+      text(v, PW - 36 - text_w(v, 17, 1), y, 17, r == g_sel ? Y : W, 1);
     }
   }
   const char *help = g_wait ? "Press the button for this action" : g_sel <= R_CHANGE ? "X: change   O: back" :
-                     (g_sel == R_DELAY || g_sel == R_UNLOCK) ? "X: change   O: back" : g_sel == R_HISCORE ? "X: open   O: back" : "X: OK   O: back";
+                     (g_sel == R_DELAY || g_sel == R_UNLOCK || g_sel == R_HIDE_TOUCH_ICONS) ? "X: change   O: back" :
+                     g_sel == R_HISCORE ? "X: open   O: back" : "X: OK   O: back";
   // FRAME DELAY and UNLOCK ALL only change when the game starts again
   int fd_pending = g_fast_applied >= 0 && g_fast != g_fast_applied, ul_pending = g_unlock != g_unlock_start;
   if (fd_pending || ul_pending)
