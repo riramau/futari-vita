@@ -1,6 +1,5 @@
-// Options menu (port menu): opened by pressing and releasing SELECT alone. Styled after the "Controller (1P)"
-// screen of the Xbox 360 Mushihimesama Futari (black panel, thin gold frame, white text, yellow selection, button
-// icons in a column on the right, Default Setting / EXIT apart at the bottom).
+// Options menu (port menu): opened by pressing and releasing SELECT alone. Its panel and menu styling are shared
+// with Mushihimesama Vita, including the green board, brown frame, yellow selection and bottom actions.
 // The panel is drawn on the CPU into an RGBA image (only when something changes) and shown by gl.c, upright in
 // YOKO and in TATE. Settings are kept in ux0:data/futari/options.txt (controls.txt up to 1.0).
 // Futari: the game's own buttons only (user, stage 4): Shot (A, hold = Focused Shot), Bomb (B), Rapid Shot (C),
@@ -16,9 +15,9 @@
 #include <psp2/rtc.h>
 #include <time.h>
 
-// Panel size: the Options menu is 440 x 400; the Highscores screen 900 x 516 (gl.c scales it down in TATE).
-#define MENU_W 440
-#define MENU_H 428
+// Panel size: the Options menu, or the Highscores screen (gl.c scales it down in TATE).
+#define MENU_W 520
+#define MENU_H 440
 #define HS_W 900
 #define HS_H 516
 static int g_pw = MENU_W, g_ph = MENU_H;
@@ -155,7 +154,7 @@ int ov_buttons(uint32_t held, uint32_t pressed) {
   return 1;
 }
 // Touch on the panel (panel coordinates): a row is selected and used, as with x.
-#define ROW_Y0 62
+#define ROW_Y0 58
 #define ROW_H 28
 static int row_y(int r) { return r <= R_HIDE_TOUCH_ICONS ? ROW_Y0 + r * ROW_H : ROW_Y0 + (R_HIDE_TOUCH_ICONS + 1) * ROW_H + 18 + (r - R_DEF) * ROW_H; }
 void ov_touch(float px, float py) {
@@ -220,54 +219,58 @@ static int text_w(const char *t, float size, int spacing) {   // width of text()
   return x - spacing;
 }
 static void frame_panel(void) {
-  // black panel with a thin gold double frame and small rounded corners (Xbox 360 Futari menus)
+  // Match the green board and brown frame used by Mushihimesama Vita.
   for (int y = 0; y < PH; y++) for (int x = 0; x < PW; x++) {
     float cx = fminf(x, PW - 1 - x), cy = fminf(y, PH - 1 - y);
-    float e = (cx < 8 && cy < 8) ? 8 - sqrtf((8 - cx) * (8 - cx) + (8 - cy) * (8 - cy)) : fminf(cx, cy);   // distance to the edge
+    float corner = (cx < 18 && cy < 18) ? 18 - sqrtf((18 - cx) * (18 - cx) + (18 - cy) * (18 - cy)) : fminf(cx, cy);
     uint8_t *p = g_px + (y * PW + x) * 4;
-    // outside the rounded box: fully transparent (the bezel or the game shows through); the rounded edge is
-    // antialiased (coverage from the distance), so no jagged or coloured remains at the corners
-    float cov = e + 0.5f; if (cov <= 0) { p[0] = p[1] = p[2] = p[3] = 0; continue; } if (cov > 1) cov = 1;
-    if (e < 0) e = 0;
-    p[0] = p[1] = p[2] = 6; p[3] = 245;
-    float shade = 0.75f + 0.25f * (1 - (float)y / PH);   // gold a bit brighter at the top
-    if (e < 3.2f) { float k = e < 1 ? 0.55f : 1.0f; p[0] = 196 * k * shade; p[1] = 160 * k * shade; p[2] = 92 * k * shade; p[3] = 255; }
-    else if (e >= 5 && e < 6.2f) { p[0] = 150 * shade; p[1] = 120 * shade; p[2] = 66 * shade; p[3] = 245; }
-    p[3] = (uint8_t)(p[3] * cov + 0.5f);
+    if (corner < 0) { p[0] = p[1] = p[2] = p[3] = 0; continue; }
+    int n = ((x * 7 + y * 13) ^ (x * y)) & 3;
+    if (corner < 4) { p[0] = 120 + (corner < 1.5f ? 40 : 0); p[1] = 80 + (corner < 1.5f ? 30 : 0); p[2] = 38; p[3] = 255; }
+    else { p[0] = 39 + n; p[1] = 65 + n; p[2] = 38 + n; p[3] = 238; }
   }
 }
 static void render_menu(void) {
-  uint32_t W = 0xEDEDEDFF, Y = 0xFFE628FF, G = 0x9A9A9AFF;
-  text("Options", 26, 20, 17, W, 1);
+  uint32_t W = 0xF2F2F0FF, Y = 0xFFE628FF, G = 0xB8C8B0FF;
+  text("Options", 30, 14, 22, W, 3);
   static const char *lab[NROW] = {"SHOT", "BOMB", "R. SHOT", "AUTO SHOT ON/OFF", "SHOT CHANGE", "FRAME DELAY", "UNLOCK ALL", "HIGHSCORES",
-                                  "HIDE TOUCH ICONS", "Default Setting", "EXIT"};
+                                  "HIDE TOUCH ICONS", "Default Settings", "Back"};
   for (int r = 0; r < NROW; r++) {
-    int y = row_y(r);
-    text(lab[r], 26, y, 17, r == g_sel ? Y : W, 1);
+    int y = row_y(r), x = 56;
+    uint32_t col = r == g_sel ? Y : W;
+    if (r == g_sel) {
+      for (int yy = y - 2; yy < y + 26; yy++) for (int xx = x - 10; xx < x + 230; xx++)
+        put(xx, yy, 255, 255, 200, 0.10f * (1 - fabsf((xx - x - 110) / 120.0f)));
+      for (int yy = 0; yy < 14; yy++) for (int xx = 0; xx < 12; xx++)
+        if (xx <= yy * 12 / 14 && xx <= (13 - yy) * 12 / 7) put(x - 26 + xx, y + 5 + yy, 255, 170, 30, 1);
+    }
+    text(lab[r], x, y, 19, col, r >= R_DEF ? 2 : 3);
     if (r <= R_CHANGE) {
-      int ix = PW - 52;
-      if (g_wait && r == g_sel) text("?", ix - 5, y, 17, Y, 0);
-      else if (g_btn[r]) icon(ix, y + 10, g_btn[r]);
-      else text("-", ix - 4, y, 17, G, 0);
+      text("[", 420, y, 19, W, 0); text("]", 478, y, 19, W, 0);
+      if (g_wait && r == g_sel) text("?", 444, y, 19, Y, 0);
+      else if (g_btn[r]) icon(452, y + 12, g_btn[r]);
+      else text("-", 446, y, 19, W, 0);
     } else if (r == R_DELAY) {
-      text(g_fd_label[g_fast], PW - 36 - text_w(g_fd_label[g_fast], 17, 1), y, 17, r == g_sel ? Y : W, 1);   // ends under the icons
+      text(g_fd_label[g_fast], PW - 40 - text_w(g_fd_label[g_fast], 19, 2), y, 19, col, 2);
     } else if (r == R_UNLOCK) {
       const char *v = g_unlock ? "ON" : "OFF";
-      text(v, PW - 36 - text_w(v, 17, 1), y, 17, r == g_sel ? Y : W, 1);
+      text("[", 420, y, 19, W, 0); text(v, g_unlock ? 438 : 432, y, 19, col, 2); text("]", 478, y, 19, W, 0);
     } else if (r == R_HIDE_TOUCH_ICONS) {
       const char *v = g_hide_touch_icons ? "ON" : "OFF";
-      text(v, PW - 36 - text_w(v, 17, 1), y, 17, r == g_sel ? Y : W, 1);
+      text("[", 420, y, 19, W, 0); text(v, g_hide_touch_icons ? 438 : 432, y, 19, col, 2); text("]", 478, y, 19, W, 0);
     }
   }
-  const char *help = g_wait ? "Press the button for this action" : g_sel <= R_CHANGE ? "X: change   O: back" :
-                     (g_sel == R_DELAY || g_sel == R_UNLOCK || g_sel == R_HIDE_TOUCH_ICONS) ? "X: change   O: back" :
-                     g_sel == R_HISCORE ? "X: open   O: back" : "X: OK   O: back";
-  // FRAME DELAY and UNLOCK ALL only change when the game starts again
+  int ly = row_y(R_DEF) - 12;
+  for (int x = 40; x < PW - 40; x++) { put(x, ly, 230, 230, 225, 1); put(x, ly + 1, 0, 0, 0, 0.3f); }
   int fd_pending = g_fast_applied >= 0 && g_fast != g_fast_applied, ul_pending = g_unlock != g_unlock_start;
-  if (fd_pending || ul_pending)
+  if (fd_pending || ul_pending) {
     text(fd_pending && ul_pending ? "Restart the game to apply the changes" : fd_pending ? "Restart the game to apply FRAME DELAY" :
-         "Restart the game to apply UNLOCK ALL", 26, PH - 34, 14, Y, 1);
-  else text(help, 26, PH - 34, 14, G, 1);
+         "Restart the game to apply UNLOCK ALL", 40, PH - 44, 16, Y, 1);
+    return;
+  }
+  const char *help = g_wait ? "Press the button for this action" : g_sel <= R_CHANGE ? "X change button   O back" :
+                     g_sel == R_HISCORE ? "X open   O back" : "X OK   O back";
+  text(help, 40, PH - 44, 16, G, 2);
 }
 
 // ---- Highscores screen (UNLOCK-ALL-y-pantalla-records.md: design approved by the user, build 2g) ----
