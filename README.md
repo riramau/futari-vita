@@ -31,6 +31,7 @@ The port runs the original iOS game code on the Vita through a custom loader tha
   - **HIGHSCORES** screen (see below).
 - **The game's own slowdown is kept** (the iOS *Wait Control* option), as on the original.
 - **Touch screen always works.** In YOKO the on-screen touch icons hide while you use the buttons and come back when you touch the screen.
+- **HIDE TOUCH ICONS:** an option in the Options menu keeps the game's touch icons hidden during gameplay, including while idle.
 - **LiveArea manual:** 58 pages covering story, controls, ship types, items, modes and scoring.
 - **Screenshots:** **L + R + SELECT** saves a PNG to `ux0:data/futari/shots/`.
 

@@ -30,6 +30,7 @@ static int g_dirx, g_diry;             // -1, 0, 1
 static int32_t g_last_dx, g_last_dy;
 static int32_t g_ship_shot_speed;
 static uint8_t *g_oc_obj; static uint16_t g_oc_default; static int g_oc_valid;   // Shot Change flag (+0xbe)
+static int g_touch_active;
 int pad_run_active(void);
 static int g_autoshot; void pad_set_autoshot(int on);   // g_last_dx/dy: drag added this frame (also given to the ship tilt reader)
 int pad_in_play(void) { return g_frame - g_play_tick < 4; }
@@ -67,28 +68,28 @@ static void log_state_changes(void) {
 }
 
 // ---- physical controls vs touch screen ----
-// While the physical controls are used, the game's touch icons are hidden. Futari keeps 8 touch-icon records of
+// Futari keeps 8 touch-icon records of
 // 0x28 bytes at 0x877f50 + i * 0x28 (made by 0x22e84(i, enabled, x, y, w, h, ...)); the halfword +0x2c is "enabled"
 // and 0x23868 draws the icon only when it is not 0. 0xc85c(i, v) copies it into two halfword arrays of the input
 // module, 0x98ea50[i] (1P) and 0x98ea60[i] (2P), used for the touches (0xcb3c) and by some icons (getter 0xcb1c).
-// Hiding = clearing the three during play; the values are kept and put back when the touch screen is used again
-// (first touch) and outside play (pause, so its screen works as before).
+// Hiding clears the three during play; their values are saved and restored when showing them again.
 // (1o/1p cleared the touch area size at 0x98ea00 instead: the icons stayed on screen.)
 static int g_physical = 1;
 static uint8_t g_hidden_mask; static uint16_t g_icon_en[8][3];
-void pad_set_physical(int p) { if (p != g_physical) { g_physical = p; dslog("controls: %s", p ? "physical (touch icons hidden)" : "touch screen (touch icons shown)"); } }
+void pad_set_physical(int p) { if (p != g_physical) { g_physical = p; dslog("controls: %s", p ? "physical" : "touch screen"); } }
 int pad_physical(void) { return g_physical; }
+void pad_set_touch_active(int active) { g_touch_active = active; }
 static volatile uint16_t *icon_flag(int i, int k) {   // k = 0: record +0x2c, 1: 0x98ea50[i], 2: 0x98ea60[i]
   return k == 0 ? (volatile uint16_t *)G(0x877f7c + i * 0x28) : (volatile uint16_t *)G(k == 1 ? 0x98ea50 + i * 2 : 0x98ea60 + i * 2);
 }
 static void icons_update(void) {
   if (!PAD_READY) return;
   int play = game_layout() == 4 && !game_paused();
-  extern int gfx_orient(void);
-  int phys = g_physical && !gfx_orient();   // TATE is played on the touch screen: the touch icons always stay
+  extern int ov_hide_touch_icons(void);
+  int hide = ov_hide_touch_icons() || (g_physical && !g_touch_active);
   static int last_layout = -1; int lay = game_layout();
   if (lay != last_layout) { last_layout = lay; g_hidden_mask = 0; }   // the game made new icons for this layout
-  if (phys && play) {
+  if (hide && play) {
     for (int i = 0; i < 8; i++) {
       int on = 0; for (int k = 0; k < 3; k++) if (*icon_flag(i, k)) on = 1;
       if (!on) continue;
